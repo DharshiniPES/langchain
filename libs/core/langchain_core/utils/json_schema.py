@@ -120,8 +120,10 @@ def _dereference_refs_helper(
     if processed_refs is None:
         processed_refs = set()
 
-    # Case 1: Object contains a $ref property (pure or mixed with additional properties)
-    if isinstance(obj, dict) and "$ref" in obj:
+    # Case 1: Object contains a string $ref keyword (pure or mixed with siblings).
+    # Non-string values (e.g. a property literally named "$ref" whose value is a
+    # subschema dict) are ordinary mapping entries, not JSON Schema references.
+    if isinstance(obj, dict) and isinstance(obj.get("$ref"), str):
         ref_path = obj["$ref"]
         additional_properties = {
             key: value for key, value in obj.items() if key != "$ref"

@@ -938,3 +938,68 @@ def test_convert_to_openai_tool_preserves_enum_defaults() -> None:
             result["function"]["parameters"]["properties"]["status"]["default"]
             == "pending"
         )
+
+
+def test_dereference_refs_property_named_dollar_ref() -> None:
+    """Property literally named `$ref` must not be mistaken for a reference keyword."""
+    schema = {
+        "type": "object",
+        "properties": {
+            "$ref": {"type": "string", "description": "JSON Pointer target"},
+            "nested": {"$ref": "#/$defs/Target"},
+        },
+        "$defs": {
+            "Target": {
+                "type": "object",
+                "properties": {
+                    "$ref": {"$ref": "#/$defs/Pointer", "description": "nested ref"},
+                },
+            },
+            "Pointer": {"type": "string"},
+        },
+    }
+
+    expected = {
+        "type": "object",
+        "properties": {
+            "$ref": {"type": "string", "description": "JSON Pointer target"},
+            "nested": {
+                "type": "object",
+                "properties": {
+                    "$ref": {"type": "string", "description": "nested ref"},
+                },
+            },
+        },
+        "$defs": schema["$defs"],
+    }
+
+    assert dereference_refs(schema) == expected
+    assert dereference_refs(schema, skip_keys=[]) == {
+        "type": "object",
+        "properties": expected["properties"],
+        "$defs": {
+            "Target": {
+                "type": "object",
+                "properties": {
+                    "$ref": {"type": "string", "description": "nested ref"},
+                },
+            },
+            "Pointer": {"type": "string"},
+        },
+    }
+
+
+def test_convert_to_openai_tool_with_dollar_ref_alias() -> None:
+    """Pydantic models with `alias='$ref'` should convert without crashing."""
+
+    class SchemaPointer(pydantic.BaseModel):
+        """Resolve a JSON Schema pointer."""
+
+        ref: str = pydantic.Field(alias="$ref", description="JSON Pointer target")
+
+    result = convert_to_openai_tool(SchemaPointer)
+    assert result["function"]["parameters"]["properties"]["$ref"] == {
+        "type": "string",
+        "description": "JSON Pointer target",
+    }
+    assert result["function"]["parameters"]["required"] == ["$ref"]
